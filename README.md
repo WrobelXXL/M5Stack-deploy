@@ -27,12 +27,13 @@ GitHub braucht dafür keinen Zugang zum Heimnetz: Der Verteiler schaut selbst je
 
 ## Neues Gerät
 
-1. Eine Zeile in `geraete.json` ergänzen:
+1. Eine Zeile in `geraete.json` ergänzen. `repo` ist das Programm, das auf dem Gerät laufen soll.
+   Alle Geräte mit demselben `repo` bekommen dasselbe Programm:
 
 ```json
 [
-  { "repo": "WrobelXXL/M5Stack-1", "adresse": "M5Stack-1" },
-  { "repo": "WrobelXXL/M5Stack-2", "adresse": "M5Stack-2" }
+  { "name": "M5Stack-1", "repo": "WrobelXXL/M5Stack-1", "adresse": "M5Stack-1" },
+  { "name": "M5Stack-2", "repo": "WrobelXXL/M5Stack-1", "adresse": "M5Stack-2" }
 ]
 ```
 

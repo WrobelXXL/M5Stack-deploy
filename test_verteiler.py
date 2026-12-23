@@ -1,6 +1,6 @@
 """Prüft den Verteiler gegen ein nachgebautes GitHub und ein nachgebautes Gerät.
 Aufruf: python -m unittest"""
-import hashlib, hmac, json, threading, unittest
+import hashlib, hmac, json, threading, types, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import verteiler
 
@@ -49,7 +49,7 @@ class Test(unittest.TestCase):
         self.ist = {"name": "M5Stack-1", "version": "6-xyz", "gebaut": 100, "bereit": True}
         self.zaehler = self.uploads = 0
         self.startet = True
-        self.geraete = [{"repo": "WrobelXXL/M5Stack-1", "adresse": adresse}]
+        self.geraete = [{"name": "M5Stack-1", "repo": "WrobelXXL/M5Stack-1", "adresse": adresse}]
         verteiler.GITHUB = "http://" + adresse
         verteiler.NEUSTART_FRIST = 1
         verteiler.time.sleep = lambda s: None
@@ -92,6 +92,18 @@ class Test(unittest.TestCase):
         self.programm += b"x"
         self.assertIn("beschädigt", self.lauf())
         self.assertEqual(self.uploads, 0)
+
+    def test_zwei_geraete_ein_programm(self):
+        zwei = types.SimpleNamespace(ist={**self.ist, "name": "M5Stack-2"}, neu=self.neu, zaehler=0, uploads=0, startet=True)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Attrappe)
+        server.test = zwei
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.geraete.append({"name": "M5Stack-2", "repo": "WrobelXXL/M5Stack-1",
+                             "adresse": f"127.0.0.1:{server.server_port}"})
+        self.lauf()
+        server.shutdown(); server.server_close()
+        self.assertEqual([self.ist["version"], zwei.ist["version"]], ["7-abc", "7-abc"])
+        self.assertEqual([self.uploads, zwei.uploads], [1, 1])
 
     def test_noch_kein_release(self):
         self.neu = None

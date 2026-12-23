@@ -1,7 +1,7 @@
 """Bringt neue Programme von GitHub auf die M5Stack-Geräte im Heimnetz.
 
 Für jedes Gerät in geraete.json:
-  1. neueste Version im GitHub-Repo des Geräts nachsehen
+  1. neueste Version im GitHub-Repo nachsehen (mehrere Geräte können dasselbe Repo nutzen)
   2. Gerät fragen, welche Version läuft
   3. bei einer neueren: herunterladen, prüfen und über WLAN aufspielen
 
@@ -87,7 +87,7 @@ def warte_auf(adresse, version):
 
 def pruefe(geraet):
     repo = geraet["repo"]
-    name = repo.split("/")[1]
+    name = geraet["name"]
     adresse = einstellung("ADRESSE", name) or geraet["adresse"]
     passwort = einstellung("UPDATE_PASSWORT", name) or os.environ.get("UPDATE_PASSWORT")
     if not passwort:
@@ -124,9 +124,9 @@ def runde(geraete):
         try:
             pruefe(g)
         except Problem as e:
-            melde(g["repo"].split("/")[1], str(e))
+            melde(g["name"], str(e))
         except Exception as e:      # ein Gerät darf die anderen nicht aufhalten
-            melde(g["repo"].split("/")[1], f"unerwarteter Fehler: {e!r}")
+            melde(g["name"], f"unerwarteter Fehler: {e!r}")
 
 
 if __name__ == "__main__":
