@@ -8,6 +8,7 @@ push auf main  →  GitHub baut ein Release  →  Verteiler (Raspi)  →  M5Stac
 
 GitHub braucht dafür keinen Zugang zum Heimnetz: Der Verteiler schaut selbst jede Minute nach.
 Ist ein M5Stack gerade ausgeschaltet, bekommt er das Update kurz nach dem nächsten Einschalten.
+Ein Druck auf „Version“ in den Einstellungen des M5Stack lässt den Verteiler sofort nachsehen.
 
 ## In Coolify einrichten
 

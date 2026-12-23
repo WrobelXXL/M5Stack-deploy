@@ -18,6 +18,9 @@ class Attrappe(BaseHTTPRequestHandler):
 
     def do_GET(self):
         t = self.server.test
+        if self.path.startswith("/stand"):
+            t.stand = self.path.split("=")[1]; t.ist.pop("sucht", None)
+            return self.antworte(200, b"ok")
         if self.path == "/version":
             t.einmal = f"zahl{t.zaehler}"; t.zaehler += 1
             return self.antworte(200, json.dumps({**t.ist, "einmal": t.einmal}).encode())
@@ -49,6 +52,7 @@ class Test(unittest.TestCase):
         self.ist = {"name": "M5Stack-1", "version": "6-xyz", "gebaut": 100, "bereit": True}
         self.zaehler = self.uploads = 0
         self.startet = True
+        self.stand = None
         self.geraete = [{"name": "M5Stack-1", "repo": "WrobelXXL/M5Stack-1", "adresse": adresse}]
         verteiler.GITHUB = "http://" + adresse
         verteiler.NEUSTART_FRIST = 1
@@ -119,6 +123,19 @@ class Test(unittest.TestCase):
         self.assertIn("7-abc", self.lauf())              # innerhalb von INTERVALL gilt die alte Antwort
         verteiler.neueste.clear()
         self.assertNotIn("aktuell", self.lauf())
+
+    def test_suche_am_geraet(self):
+        self.ist.update(version="7-abc", gebaut=200, sucht=True)
+        self.lauf(); self.assertEqual(self.stand, "aktuell")
+        self.stand = None; self.lauf(); self.assertIsNone(self.stand)        # nur auf Nachfrage
+        self.neu = {**self.neu, "version": "8-neu", "gebaut": 300}
+        self.lauf(); self.assertEqual(self.uploads, 0)                       # GitHub noch nicht wieder dran
+        self.ist["sucht"] = True
+        self.assertIn("8-neu läuft", self.lauf()); self.assertEqual(self.uploads, 1)
+
+    def test_suche_ohne_github(self):
+        self.neu = None; self.ist["sucht"] = True
+        self.lauf(); self.assertEqual(self.stand, "fehler")
 
     def test_noch_kein_release(self):
         self.neu = None

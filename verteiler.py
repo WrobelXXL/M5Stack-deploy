@@ -97,6 +97,16 @@ def warte_auf(adresse, version):
     raise Problem(f"Version {version} ist nach dem Neustart nicht gelaufen")
 
 
+def melde_ergebnis(adresse, ergebnis):
+    """Antwort auf die Suche, die jemand am Gerät gestartet hat"""
+    try:
+        v = http.client.HTTPConnection(adresse, timeout=10)
+        v.request("GET", f"/stand?ergebnis={ergebnis}")
+        v.getresponse().read()
+    except (OSError, http.client.HTTPException):
+        pass                     # das Gerät zeigt dann von selbst "keine Antwort"
+
+
 def pruefe(geraet):
     repo = geraet["repo"]
     name = geraet["name"]
@@ -106,13 +116,31 @@ def pruefe(geraet):
         raise Problem("UPDATE_PASSWORT fehlt")
 
     ist = frage_geraet(adresse)      # ist es aus, wird es in der nächsten Runde wieder versucht
-    neu = neueste_version(repo)
+    if not ist.get("sucht"):
+        return vergleiche(name, repo, adresse, passwort, ist)
+    print(f"{time.strftime('%d.%m. %H:%M:%S')}  {name}: sucht nach einem Update", flush=True)
+    neueste.pop(repo, None)          # jetzt gleich bei GitHub nachsehen
+    for z in [z for z in versuche if z[0] == name]:
+        del versuche[z]              # von Hand angestoßen, also auch ein neuer Versuch
+    try:
+        if not vergleiche(name, repo, adresse, passwort, ist):
+            melde_ergebnis(adresse, "aktuell")
+    except Exception:
+        melde_ergebnis(adresse, "fehler")
+        raise
+
+
+def vergleiche(name, repo, adresse, passwort, ist):
+    """Spielt eine neuere Version auf. True = aufgespielt, False = es gibt nichts Neueres"""
     if ist["name"] != name:
         raise Problem(f"unter {adresse} meldet sich {ist['name']}, nicht {name}")
+    neu = neueste_version(repo)
     if ist["version"] == neu["version"]:
-        return melde(name, f"aktuell (Version {ist['version']})")
+        melde(name, f"aktuell (Version {ist['version']})")
+        return False
     if neu["gebaut"] <= ist["gebaut"]:
-        return melde(name, "auf dem Gerät läuft ein neueres Programm (per USB), ich lasse es")
+        melde(name, "auf dem Gerät läuft ein neueres Programm (per USB), ich lasse es")
+        return False
     if not ist["bereit"]:
         raise Problem("auf dem Gerät ist kein Update-Passwort gespeichert")
 
@@ -129,6 +157,7 @@ def pruefe(geraet):
     spiele_auf(adresse, programm, summe, frage_geraet(adresse)["einmal"], passwort)
     warte_auf(adresse, neu["version"])
     melde(name, f"Version {neu['version']} läuft")
+    return True
 
 
 def runde(geraete):
