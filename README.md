@@ -11,7 +11,7 @@ GitHub braucht dafür keinen Zugang zum Heimnetz: Der Verteiler schaut selbst je
 ## In Coolify einrichten
 
 1. **New Resource → Public Repository**, Adresse dieses Repos, Branch `main`.
-2. **Build Pack:** `Dockerfile`. Eine Domain braucht der Verteiler nicht, das Feld leer lassen.
+2. **Build Pack:** `Docker Compose` (Datei `/docker-compose.yml`). Eine Domain braucht der Verteiler nicht, das Feld leer lassen.
 3. **Environment Variables:** `UPDATE_PASSWORT` = dasselbe wie in `include/update_daten.h`.
 4. Im Router dem M5Stack eine feste IP-Adresse geben und sie als `ADRESSE_M5STACK_1` eintragen.
    Die Adresse zeigt der Router an, oder das Gerät beim Start über USB
@@ -22,12 +22,12 @@ GitHub braucht dafür keinen Zugang zum Heimnetz: Der Verteiler schaut selbst je
 |---|---|
 | `UPDATE_PASSWORT` | Pflicht |
 | `ADRESSE_M5STACK_1` | IP-Adresse des Geräts, z. B. `10.0.0.50`. Nötig, wenn der Router den Namen `M5Stack-1` nicht kennt |
-| `UPDATE_PASSWORT_M5STACK_2` | nur falls ein Gerät ein eigenes Passwort hat |
+| `UPDATE_PASSWORT_M5STACK_2` | nur falls ein Gerät ein eigenes Passwort hat (auch in `docker-compose.yml` ergänzen) |
 | `INTERVALL` | Sekunden zwischen zwei Prüfungen, Standard 60 |
 
 ## Neues Gerät
 
-Eine Zeile in `geraete.json` ergänzen und auf `main` hochladen:
+1. Eine Zeile in `geraete.json` ergänzen:
 
 ```json
 [
@@ -35,6 +35,9 @@ Eine Zeile in `geraete.json` ergänzen und auf `main` hochladen:
   { "repo": "WrobelXXL/M5Stack-2", "adresse": "M5Stack-2" }
 ]
 ```
+
+2. In `docker-compose.yml` die Zeile `ADRESSE_M5STACK_2: ${ADRESSE_M5STACK_2:-}` ergänzen.
+3. Auf `main` hochladen und in Coolify die Adresse eintragen.
 
 Meldet sich unter einer Adresse ein anderes Gerät, spielt der Verteiler nichts auf.
 

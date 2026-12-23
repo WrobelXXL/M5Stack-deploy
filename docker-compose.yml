@@ -1,0 +1,16 @@
+services:
+  verteiler:
+    build: .
+    restart: unless-stopped
+    environment:
+      # Pflicht: dasselbe Passwort wie in include/update_daten.h
+      UPDATE_PASSWORT: ${UPDATE_PASSWORT:?Bitte in Coolify eintragen}
+      # Feste IP-Adressen der Geräte, für jedes neue Gerät eine Zeile
+      ADRESSE_M5STACK_1: ${ADRESSE_M5STACK_1:-}
+      INTERVALL: ${INTERVALL:-60}
+    # Der Verteiler verbindet sich nur nach außen und braucht keine Rechte:
+    # keine offenen Ports, nichts beschreibbar
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
