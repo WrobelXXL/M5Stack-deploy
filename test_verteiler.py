@@ -53,7 +53,7 @@ class Test(unittest.TestCase):
         verteiler.GITHUB = "http://" + adresse
         verteiler.NEUSTART_FRIST = 1
         verteiler.time.sleep = lambda s: None
-        verteiler.letzte_meldung.clear(); verteiler.versuche.clear()
+        verteiler.letzte_meldung.clear(); verteiler.versuche.clear(); verteiler.neueste.clear()
         verteiler.os.environ["UPDATE_PASSWORT"] = PW
 
     def tearDown(self): self.server.shutdown(); self.server.server_close()
@@ -104,6 +104,21 @@ class Test(unittest.TestCase):
         server.shutdown(); server.server_close()
         self.assertEqual([self.ist["version"], zwei.ist["version"]], ["7-abc", "7-abc"])
         self.assertEqual([self.uploads, zwei.uploads], [1, 1])
+
+    def test_ausgeschaltetes_geraet_holt_update_nach(self):
+        richtig = self.geraete[0]["adresse"]
+        self.geraete[0]["adresse"] = "127.0.0.1:9"      # dort antwortet niemand: Gerät ist aus
+        for _ in range(5): self.assertIn("nicht erreichbar", self.lauf())
+        self.geraete[0]["adresse"] = richtig             # wieder eingeschaltet
+        self.assertIn("7-abc läuft", self.lauf())
+        self.assertEqual(self.uploads, 1)
+
+    def test_github_wird_nicht_staendig_gefragt(self):
+        self.lauf()
+        self.neu = {**self.neu, "version": "8-neu"}
+        self.assertIn("7-abc", self.lauf())              # innerhalb von INTERVALL gilt die alte Antwort
+        verteiler.neueste.clear()
+        self.assertNotIn("aktuell", self.lauf())
 
     def test_noch_kein_release(self):
         self.neu = None

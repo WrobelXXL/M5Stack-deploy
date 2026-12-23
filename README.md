@@ -7,6 +7,7 @@ push auf main  →  GitHub baut ein Release  →  Verteiler (Raspi)  →  M5Stac
 ```
 
 GitHub braucht dafür keinen Zugang zum Heimnetz: Der Verteiler schaut selbst jede Minute nach.
+Ist ein M5Stack gerade ausgeschaltet, bekommt er das Update kurz nach dem nächsten Einschalten.
 
 ## In Coolify einrichten
 
@@ -23,7 +24,7 @@ GitHub braucht dafür keinen Zugang zum Heimnetz: Der Verteiler schaut selbst je
 | `UPDATE_PASSWORT` | Pflicht |
 | `ADRESSE_M5STACK_1` | IP-Adresse des Geräts, z. B. `10.0.0.50`. Nötig, wenn der Router den Namen `M5Stack-1` nicht kennt |
 | `UPDATE_PASSWORT_M5STACK_2` | nur falls ein Gerät ein eigenes Passwort hat (auch in `docker-compose.yml` ergänzen) |
-| `INTERVALL` | Sekunden zwischen zwei Prüfungen, Standard 60 |
+| `INTERVALL` | Sekunden, bis wieder bei GitHub nachgesehen wird, Standard 60 |
 
 ## Neues Gerät
 

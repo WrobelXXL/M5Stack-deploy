@@ -9,17 +9,21 @@ Einstellungen (in Coolify als Umgebungsvariablen):
   UPDATE_PASSWORT              dasselbe wie in include/update_daten.h
   UPDATE_PASSWORT_M5STACK_2    nur falls ein Gerät ein eigenes hat
   ADRESSE_M5STACK_1            IP-Adresse, falls der Name im Netz nicht gefunden wird
-  INTERVALL                    Sekunden zwischen zwei Runden (Standard 60)
+  INTERVALL                    Sekunden, bis wieder bei GitHub nachgesehen wird (Standard 60)
+  ABFRAGE                      Sekunden zwischen zwei Anfragen an die Geräte (Standard 10). Kurz, damit ein
+                               Gerät, das ausgeschaltet war, sein Update gleich nach dem Einschalten bekommt
 """
 import hashlib, hmac, http.client, json, os, re, time, urllib.error, urllib.request
 
 GITHUB = os.environ.get("GITHUB_URL", "https://github.com")
 INTERVALL = int(os.environ.get("INTERVALL", "60"))
+ABFRAGE = int(os.environ.get("ABFRAGE", "10"))
 NEUSTART_FRIST = int(os.environ.get("NEUSTART_FRIST", "90"))
 MAX_VERSUCHE = 3      # pro Version, damit ein kaputtes Programm nicht endlos aufgespielt wird
 
 letzte_meldung = {}
 versuche = {}
+neueste = {}          # Repo -> (Zeitpunkt, version.json), damit GitHub nicht ständig gefragt wird
 
 
 class Problem(Exception):
@@ -47,6 +51,14 @@ def lade(url):
         raise Problem(f"GitHub antwortet mit Fehler {e.code}")
     except OSError as e:
         raise Problem(f"GitHub nicht erreichbar ({e})")
+
+
+def neueste_version(repo):
+    zeit, version = neueste.get(repo, (None, None))
+    if zeit is None or time.monotonic() - zeit >= INTERVALL:
+        version = json.loads(lade(f"{GITHUB}/{repo}/releases/latest/download/version.json"))
+        neueste[repo] = (time.monotonic(), version)
+    return version
 
 
 def frage_geraet(adresse):
@@ -93,8 +105,8 @@ def pruefe(geraet):
     if not passwort:
         raise Problem("UPDATE_PASSWORT fehlt")
 
-    neu = json.loads(lade(f"{GITHUB}/{repo}/releases/latest/download/version.json"))
-    ist = frage_geraet(adresse)
+    ist = frage_geraet(adresse)      # ist es aus, wird es in der nächsten Runde wieder versucht
+    neu = neueste_version(repo)
     if ist["name"] != name:
         raise Problem(f"unter {adresse} meldet sich {ist['name']}, nicht {name}")
     if ist["version"] == neu["version"]:
@@ -132,7 +144,7 @@ def runde(geraete):
 if __name__ == "__main__":
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "geraete.json"), encoding="utf-8") as f:
         geraete = json.load(f)
-    print(f"Verteiler läuft für {len(geraete)} Gerät(e), Prüfung alle {INTERVALL} s", flush=True)
+    print(f"Verteiler läuft für {len(geraete)} Gerät(e), Abfrage alle {ABFRAGE} s, GitHub alle {INTERVALL} s", flush=True)
     while True:
         runde(geraete)
-        time.sleep(INTERVALL)
+        time.sleep(ABFRAGE)
