@@ -1,0 +1,43 @@
+# M5Stack-deploy – Verteiler
+
+Läuft auf dem Raspi in Coolify und bringt neue Programme von GitHub über WLAN auf die M5Stacks.
+
+```
+push auf main  →  GitHub baut ein Release  →  Verteiler (Raspi)  →  M5Stack über WLAN
+```
+
+GitHub braucht dafür keinen Zugang zum Heimnetz: Der Verteiler schaut selbst jede Minute nach.
+
+## In Coolify einrichten
+
+1. **New Resource → Public Repository**, Adresse dieses Repos, Branch `main`.
+2. **Build Pack:** `Dockerfile`. Eine Domain braucht der Verteiler nicht, das Feld leer lassen.
+3. **Environment Variables:** `UPDATE_PASSWORT` = dasselbe wie in `include/update_daten.h`.
+4. Im Router dem M5Stack eine feste IP-Adresse geben und sie als `ADRESSE_M5STACK_1` eintragen.
+   Die Adresse zeigt der Router an, oder das Gerät beim Start über USB
+   (`python -m platformio device monitor`).
+5. **Deploy.** In den Logs steht danach zu jedem Gerät, was los ist.
+
+| Variable | wozu |
+|---|---|
+| `UPDATE_PASSWORT` | Pflicht |
+| `ADRESSE_M5STACK_1` | IP-Adresse des Geräts, z. B. `10.0.0.50`. Nötig, wenn der Router den Namen `M5Stack-1` nicht kennt |
+| `UPDATE_PASSWORT_M5STACK_2` | nur falls ein Gerät ein eigenes Passwort hat |
+| `INTERVALL` | Sekunden zwischen zwei Prüfungen, Standard 60 |
+
+## Neues Gerät
+
+Eine Zeile in `geraete.json` ergänzen und auf `main` hochladen:
+
+```json
+[
+  { "repo": "WrobelXXL/M5Stack-1", "adresse": "M5Stack-1" },
+  { "repo": "WrobelXXL/M5Stack-2", "adresse": "M5Stack-2" }
+]
+```
+
+Meldet sich unter einer Adresse ein anderes Gerät, spielt der Verteiler nichts auf.
+
+## Testen
+
+`python -m unittest`

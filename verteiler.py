@@ -1,0 +1,138 @@
+"""Bringt neue Programme von GitHub auf die M5Stack-Geräte im Heimnetz.
+
+Für jedes Gerät in geraete.json:
+  1. neueste Version im GitHub-Repo des Geräts nachsehen
+  2. Gerät fragen, welche Version läuft
+  3. bei einer neueren: herunterladen, prüfen und über WLAN aufspielen
+
+Einstellungen (in Coolify als Umgebungsvariablen):
+  UPDATE_PASSWORT              dasselbe wie in include/update_daten.h
+  UPDATE_PASSWORT_M5STACK_2    nur falls ein Gerät ein eigenes hat
+  ADRESSE_M5STACK_1            IP-Adresse, falls der Name im Netz nicht gefunden wird
+  INTERVALL                    Sekunden zwischen zwei Runden (Standard 60)
+"""
+import hashlib, hmac, http.client, json, os, re, time, urllib.error, urllib.request
+
+GITHUB = os.environ.get("GITHUB_URL", "https://github.com")
+INTERVALL = int(os.environ.get("INTERVALL", "60"))
+NEUSTART_FRIST = int(os.environ.get("NEUSTART_FRIST", "90"))
+MAX_VERSUCHE = 3      # pro Version, damit ein kaputtes Programm nicht endlos aufgespielt wird
+
+letzte_meldung = {}
+versuche = {}
+
+
+class Problem(Exception):
+    pass
+
+
+def melde(name, text):
+    """Schreibt nur ins Log, wenn sich etwas geändert hat."""
+    if letzte_meldung.get(name) != text:
+        letzte_meldung[name] = text
+        print(f"{time.strftime('%d.%m. %H:%M:%S')}  {name}: {text}", flush=True)
+
+
+def einstellung(art, name):
+    return os.environ.get(f"{art}_{re.sub(r'[^A-Z0-9]', '_', name.upper())}")
+
+
+def lade(url):
+    try:
+        with urllib.request.urlopen(url, timeout=30) as antwort:
+            return antwort.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise Problem("noch keine Version auf GitHub")
+        raise Problem(f"GitHub antwortet mit Fehler {e.code}")
+    except OSError as e:
+        raise Problem(f"GitHub nicht erreichbar ({e})")
+
+
+def frage_geraet(adresse):
+    try:
+        v = http.client.HTTPConnection(adresse, timeout=10)
+        v.request("GET", "/version")
+        return json.loads(v.getresponse().read())
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        raise Problem(f"Gerät unter {adresse} nicht erreichbar ({e})")
+
+
+def spiele_auf(adresse, programm, summe, einmal, passwort):
+    text = f"{einmal}:{summe}:{len(programm)}"
+    signatur = hmac.new(passwort.encode(), text.encode(), hashlib.sha256).hexdigest()
+    try:
+        v = http.client.HTTPConnection(adresse, timeout=60)
+        v.request("POST", "/update", programm, {
+            "Content-Type": "application/octet-stream", "X-Sha256": summe, "X-Signatur": signatur})
+        a = v.getresponse()
+        antwort = a.read().decode("utf-8", "replace")
+    except (OSError, http.client.HTTPException) as e:
+        raise Problem(f"Übertragung abgebrochen ({e})")
+    if a.status != 200:
+        raise Problem(f"Gerät lehnt ab: {antwort}")
+
+
+def warte_auf(adresse, version):
+    ende = time.time() + NEUSTART_FRIST
+    while time.time() < ende:
+        time.sleep(3)
+        try:
+            if frage_geraet(adresse)["version"] == version:
+                return
+        except Problem:
+            pass
+    raise Problem(f"Version {version} ist nach dem Neustart nicht gelaufen")
+
+
+def pruefe(geraet):
+    repo = geraet["repo"]
+    name = repo.split("/")[1]
+    adresse = einstellung("ADRESSE", name) or geraet["adresse"]
+    passwort = einstellung("UPDATE_PASSWORT", name) or os.environ.get("UPDATE_PASSWORT")
+    if not passwort:
+        raise Problem("UPDATE_PASSWORT fehlt")
+
+    neu = json.loads(lade(f"{GITHUB}/{repo}/releases/latest/download/version.json"))
+    ist = frage_geraet(adresse)
+    if ist["name"] != name:
+        raise Problem(f"unter {adresse} meldet sich {ist['name']}, nicht {name}")
+    if ist["version"] == neu["version"]:
+        return melde(name, f"aktuell (Version {ist['version']})")
+    if neu["gebaut"] <= ist["gebaut"]:
+        return melde(name, "auf dem Gerät läuft ein neueres Programm (per USB), ich lasse es")
+    if not ist["bereit"]:
+        raise Problem("auf dem Gerät ist kein Update-Passwort gespeichert")
+
+    zaehler = (name, neu["version"])
+    if versuche.get(zaehler, 0) >= MAX_VERSUCHE:
+        raise Problem(f"Version {neu['version']} ging {MAX_VERSUCHE}-mal nicht, warte auf eine neue")
+    programm = lade(f"{GITHUB}/{repo}/releases/download/{neu['tag']}/firmware.bin")
+    summe = hashlib.sha256(programm).hexdigest()
+    if summe != neu["sha256"]:
+        raise Problem("heruntergeladenes Programm ist beschädigt")
+    versuche[zaehler] = versuche.get(zaehler, 0) + 1
+    melde(name, f"spiele Version {neu['version']} auf (bisher {ist['version']})")
+    # frische Einmal-Zahl holen, denn der Download kann gedauert haben
+    spiele_auf(adresse, programm, summe, frage_geraet(adresse)["einmal"], passwort)
+    warte_auf(adresse, neu["version"])
+    melde(name, f"Version {neu['version']} läuft")
+
+
+def runde(geraete):
+    for g in geraete:
+        try:
+            pruefe(g)
+        except Problem as e:
+            melde(g["repo"].split("/")[1], str(e))
+        except Exception as e:      # ein Gerät darf die anderen nicht aufhalten
+            melde(g["repo"].split("/")[1], f"unerwarteter Fehler: {e!r}")
+
+
+if __name__ == "__main__":
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "geraete.json"), encoding="utf-8") as f:
+        geraete = json.load(f)
+    print(f"Verteiler läuft für {len(geraete)} Gerät(e), Prüfung alle {INTERVALL} s", flush=True)
+    while True:
+        runde(geraete)
+        time.sleep(INTERVALL)
