@@ -8,6 +8,7 @@ services:
       # Feste IP-Adressen der Geräte, für jedes neue Gerät eine Zeile
       ADRESSE_M5STACK_1: ${ADRESSE_M5STACK_1:-}
       INTERVALL: ${INTERVALL:-60}
+      TZ: "CET-1CEST,M3.5.0,M10.5.0/3"  # Uhrzeit im Log. Ausgeschrieben, weil Alpine keine Ortsnamen kennt
     # Der Verteiler verbindet sich nur nach außen und braucht keine Rechte:
     # keine offenen Ports, nichts beschreibbar
     read_only: true

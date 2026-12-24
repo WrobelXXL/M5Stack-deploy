@@ -24,7 +24,11 @@ class Attrappe(BaseHTTPRequestHandler):
         if self.path == "/version":
             t.einmal = f"zahl{t.zaehler}"; t.zaehler += 1
             return self.antworte(200, json.dumps({**t.ist, "einmal": t.einmal}).encode())
+        if "/deploy.yml/runs?" in self.path and t.bau:
+            return self.antworte(200, json.dumps({"workflow_runs": [t.bau]}).encode())
         if t.neu and self.path.endswith("/latest/download/version.json"):
+            return self.antworte(200, json.dumps(getattr(t, "veraltet", None) or t.neu).encode())
+        if t.neu and self.path.endswith(f"/download/v{t.neu['version'].split('-')[0]}/version.json"):
             return self.antworte(200, json.dumps(t.neu).encode())
         if t.neu and self.path.endswith("/download/v7/firmware.bin"):
             return self.antworte(200, t.programm)
@@ -52,9 +56,9 @@ class Test(unittest.TestCase):
         self.ist = {"name": "M5Stack-1", "version": "6-xyz", "gebaut": 100, "bereit": True}
         self.zaehler = self.uploads = 0
         self.startet = True
-        self.stand = None
+        self.stand = self.bau = None
         self.geraete = [{"name": "M5Stack-1", "repo": "WrobelXXL/M5Stack-1", "adresse": adresse}]
-        verteiler.GITHUB = "http://" + adresse
+        verteiler.GITHUB = verteiler.GITHUB_API = "http://" + adresse
         verteiler.NEUSTART_FRIST = 1
         verteiler.time.sleep = lambda s: None
         verteiler.letzte_meldung.clear(); verteiler.versuche.clear(); verteiler.neueste.clear()
@@ -132,6 +136,24 @@ class Test(unittest.TestCase):
         self.lauf(); self.assertEqual(self.uploads, 0)                       # GitHub noch nicht wieder dran
         self.ist["sucht"] = True
         self.assertIn("8-neu läuft", self.lauf()); self.assertEqual(self.uploads, 1)
+
+    def test_suche_waehrend_gebaut_wird(self):
+        self.ist.update(version="7-abc", gebaut=200, sucht=True)
+        self.bau = {"run_number": 8, "status": "in_progress", "conclusion": None}
+        self.assertIn("wird gerade gebaut", self.lauf())
+        self.assertEqual((self.stand, self.uploads), ("baut", 0))
+
+    def test_suche_wenn_latest_noch_die_alte_nennt(self):
+        self.ist.update(version="7-abc", gebaut=200, sucht=True)
+        self.veraltet = self.neu
+        self.neu = {**self.neu, "version": "8-neu", "gebaut": 300}
+        self.bau = {"run_number": 8, "status": "completed", "conclusion": "success"}
+        self.assertIn("8-neu läuft", self.lauf()); self.assertEqual(self.uploads, 1)
+
+    def test_suche_nach_fehlgeschlagenem_bau(self):
+        self.ist.update(version="7-abc", gebaut=200, sucht=True)
+        self.bau = {"run_number": 8, "status": "completed", "conclusion": "failure"}
+        self.lauf(); self.assertEqual(self.stand, "aktuell")
 
     def test_suche_ohne_github(self):
         self.neu = None; self.ist["sucht"] = True

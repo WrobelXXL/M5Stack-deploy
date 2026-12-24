@@ -16,6 +16,7 @@ Einstellungen (in Coolify als Umgebungsvariablen):
 import hashlib, hmac, http.client, json, os, re, time, urllib.error, urllib.request
 
 GITHUB = os.environ.get("GITHUB_URL", "https://github.com")
+GITHUB_API = os.environ.get("GITHUB_API", "https://api.github.com")
 INTERVALL = int(os.environ.get("INTERVALL", "60"))
 ABFRAGE = int(os.environ.get("ABFRAGE", "10"))
 NEUSTART_FRIST = int(os.environ.get("NEUSTART_FRIST", "90"))
@@ -59,6 +60,30 @@ def neueste_version(repo):
         version = json.loads(lade(f"{GITHUB}/{repo}/releases/latest/download/version.json"))
         neueste[repo] = (time.monotonic(), version)
     return version
+
+
+def letzter_bau(repo):
+    """Was GitHub zuletzt gebaut hat: (Nummer, Stand). Stand: "baut", "fertig" oder "fehler"
+    Nur für Suchen von Hand, denn ohne Anmeldung sind 60 solche Fragen pro Stunde erlaubt"""
+    try:
+        r = json.loads(lade(f"{GITHUB_API}/repos/{repo}/actions/workflows/deploy.yml/runs"
+                            f"?branch=main&per_page=1&t={time.time_ns()}"))["workflow_runs"][0]
+        return r["run_number"], ("baut" if r["status"] != "completed" else
+                                 "fertig" if r["conclusion"] == "success" else "fehler")
+    except (Problem, ValueError, KeyError, IndexError, TypeError):
+        return None, "fehler"        # dann zählt nur die veröffentlichte Version
+
+
+def suche_neueste(repo):
+    """Wie neueste_version, aber ganz frisch. True = eine noch neuere wird gerade gebaut"""
+    nummer, stand = letzter_bau(repo)
+    neueste.pop(repo, None)
+    if stand == "fertig":            # "latest" nennt nach dem Veröffentlichen noch eine Weile die alte Version
+        try:
+            neueste[repo] = (time.monotonic(), json.loads(lade(f"{GITHUB}/{repo}/releases/download/v{nummer}/version.json")))
+        except (Problem, ValueError):
+            pass
+    return stand == "baut"
 
 
 def frage_geraet(adresse):
@@ -119,12 +144,14 @@ def pruefe(geraet):
     if not ist.get("sucht"):
         return vergleiche(name, repo, adresse, passwort, ist)
     print(f"{time.strftime('%d.%m. %H:%M:%S')}  {name}: sucht nach einem Update", flush=True)
-    neueste.pop(repo, None)          # jetzt gleich bei GitHub nachsehen
+    baut = suche_neueste(repo)       # jetzt gleich bei GitHub nachsehen
     for z in [z for z in versuche if z[0] == name]:
         del versuche[z]              # von Hand angestoßen, also auch ein neuer Versuch
     try:
         if not vergleiche(name, repo, adresse, passwort, ist):
-            melde_ergebnis(adresse, "aktuell")
+            melde_ergebnis(adresse, "baut" if baut else "aktuell")
+            if baut:
+                melde(name, "eine neue Version wird gerade gebaut und kommt dann von selbst")
     except Exception:
         melde_ergebnis(adresse, "fehler")
         raise
